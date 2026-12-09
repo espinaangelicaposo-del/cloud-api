@@ -62,6 +62,27 @@ app.get('/api/categories', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+app.post('/api/categories', async (req, res) => {
+  const { name } = req.body;
+
+  if (!name || !name.trim()) {
+    return res.status(400).json({ error: 'Category name is required' });
+  }
+
+  try {
+    const result = await pool.query(
+      'INSERT INTO categories (name) VALUES ($1) RETURNING id, name',
+      [name.trim()]
+    );
+
+    res.status(201).json({
+      success: true,
+      category: result.rows[0],
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 app.post('/api/products', async (req, res) => {
   const { name, category_id, price, description, imageSource } = req.body;
@@ -119,6 +140,43 @@ app.put('/api/products/:id', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+app.patch('/api/products/:id/stock', async (req, res) => {
+  const { id } = req.params;
+  const { adjustment } = req.body;
+
+  if (!Number.isInteger(adjustment) || adjustment === 0) {
+    return res.status(400).json({
+      error: 'Adjustment must be a non-zero whole number'
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE inventory
+       SET quantity = quantity + $1
+       WHERE product_id = $2
+       AND quantity + $1 >= 0
+       RETURNING product_id, quantity`,
+      [adjustment, id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(400).json({
+        error: 'Insufficient stock or product inventory not found'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Stock adjusted successfully',
+      product: result.rows[0]
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 
 app.post('/api/upload-image', async (req, res) => {
   try {
